@@ -198,7 +198,6 @@ export function ElicitationDialog(props: {
         }}
       >
         <div className="elicit-content">
-          <p className="elicit-prompt">{ask.message}</p>
           <div className="elicit-fields">
             {unsupported.length > 0 && (
               <p className="elicit-form-error" role="alert">

@@ -149,7 +149,7 @@ flowchart LR
 
 未完成或语法有误的图表会保留源码，后续内容修正后自动恢复，也可重试。图内 HTML（无属性的 `<br>` 换行除外）、外部图片 / 图标和修改渲染设置的指令不支持，相关图表保留源码；图中的链接和回调不执行。图表输出为静态 SVG，沿用团团的字体与中性色，不播放 Mermaid 自带动画。图片显示和放大是客户端能力，能否向 Agent 发送图片仍取决于所选 Harness。
 
-![Mermaid 图表放大预览](screenshots/mermaid-preview.png)
+![Mermaid 图表放大预览](screenshots/mermaid-preview-light.png)
 
 ## 能力
 

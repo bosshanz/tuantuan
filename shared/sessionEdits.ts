@@ -1,6 +1,6 @@
 import { basename, isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Timeline, ToolState } from "./timeline";
+import { type Timeline, toolEditPaths } from "./timeline";
 
 /** One completed Agent-reported edit tool call, possibly touching several paths. */
 export interface SessionEditEvent {
@@ -88,31 +88,13 @@ export function normalizeEditPath(path: string, cwd?: string | null): string {
   return cleaned.split(/[\\/]/).join("/");
 }
 
-function pathsOf(tool: ToolState): { paths: string[]; diffs: SessionEditEvent["diffs"] } {
-  const paths = new Set<string>();
-  const diffs: SessionEditEvent["diffs"] = {};
-  for (const location of tool.locations ?? []) {
-    if (typeof location?.path === "string" && location.path) paths.add(location.path);
-  }
-  for (const item of tool.content ?? []) {
-    if (item && typeof item === "object" && "type" in item && item.type === "diff" && typeof item.path === "string") {
-      paths.add(item.path);
-      diffs[item.path] = {
-        oldText: typeof item.oldText === "string" ? item.oldText : "",
-        newText: typeof item.newText === "string" ? item.newText : "",
-      };
-    }
-  }
-  return { paths: [...paths], diffs };
-}
-
 /** Completed `edit` tools only — shell / format / failed / read never count. */
 export function editsFromTimeline(timeline: Timeline | null | undefined): SessionEditEvent[] {
   if (!timeline?.tools) return [];
   const out: SessionEditEvent[] = [];
   for (const tool of Object.values(timeline.tools)) {
     if (tool?.status !== "completed" || tool.kind !== "edit") continue;
-    const { paths, diffs } = pathsOf(tool);
+    const { paths, diffs } = toolEditPaths(tool);
     if (!paths.length) continue;
     out.push({
       toolCallId: tool.toolCallId,

@@ -82,6 +82,8 @@ export function FileViewerPane(props: {
   revision: string;
   refreshToken: number;
   compact: boolean;
+  /** The active list has nothing to select, so the "pick a file" hint would point at nothing. */
+  listEmpty?: boolean;
   detailFocusTick: number;
   onBack: () => void;
   onSelectMessage: (messageId: string) => void;
@@ -382,6 +384,7 @@ export function FileViewerPane(props: {
   }, [html.document]);
 
   if (!selection) {
+    if (props.listEmpty) return null;
     return (
       <section className="file-viewer-pane file-viewer-empty" aria-label={t("文件预览")}>
         <FileText size={28} strokeWidth={1.4} aria-hidden="true" />

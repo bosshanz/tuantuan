@@ -1,6 +1,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Browser, Locator } from "playwright-core";
+import { HARNESSES } from "../server/harness";
 
 /** Built React UI + real Registry installs/ACP. Pass the authFile given to mockRegistry({ authFile }). */
 export async function registryAuthSmoke(browser: Browser, base: string, authFile: string, shotsDir?: string) {
@@ -45,10 +46,12 @@ export async function registryAuthSmoke(browser: Browser, base: string, authFile
     if (!["error", "warning"].includes(message.type())) return;
     // A deliberate HTTP 503 below must be visible in the UI; Chromium also logs that response.
     if (message.location().url === `${base}${authPath}` && message.text().includes("503")) return;
-    // The local CDN intentionally omits the six curated logos; RegistryIcon falls back to initials.
-    const curatedIcon = new RegExp(
-      `${base}/api/registry/icon/(claude-acp|codex-acp|grok-build|opencode|pi-acp|minimax-code)$`,
+    // The local CDN intentionally omits the curated logos; RegistryIcon falls back to initials.
+    // Derived from the harness specs so a new curated harness cannot silently break this smoke.
+    const curatedIcons = HARNESSES.map((spec) => spec.registry).filter(
+      (id): id is string => Boolean(id) && id !== "deepseek-harness",
     );
+    const curatedIcon = new RegExp(`${base}/api/registry/icon/(${curatedIcons.join("|")})$`);
     if (curatedIcon.test(message.location().url) && message.text().includes("404")) return;
     errors.push(`${message.type()}: ${message.text()} (${message.location().url})`);
   });

@@ -1860,6 +1860,14 @@ export function ConversationFiles(props: {
             revision={props.revision}
             refreshToken={refresh}
             compact={!splitLayout}
+            listEmpty={
+              (tab === "edits" && !activeEditsLoading && !activeEditsError && filteredEdits.length === 0) ||
+              (tab === "chat" && !chatFiles.loading && !chatFiles.error && filteredChatFiles.length === 0) ||
+              (tab === "git" &&
+                gitData !== null &&
+                (gitData.state === "ready" || gitData.state === "unborn") &&
+                flatGitRows.length === 0)
+            }
             detailFocusTick={detailFocusTick}
             onBack={backToList}
             onSelectMessage={props.onSelectMessage}
