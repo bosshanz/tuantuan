@@ -198,6 +198,38 @@ export function currentToolOf(t: Timeline | null | undefined): string | null {
   return null;
 }
 
+/** Paths one tool call touched (locations + diff paths) and the diff text it reported per path. */
+export function toolEditPaths(tool: ToolState): {
+  paths: string[];
+  diffs: Record<string, { oldText: string; newText: string }>;
+} {
+  const paths = new Set<string>();
+  const diffs: Record<string, { oldText: string; newText: string }> = {};
+  for (const location of tool.locations ?? []) {
+    if (typeof location?.path === "string" && location.path) paths.add(location.path);
+  }
+  for (const item of tool.content ?? []) {
+    if (item && typeof item === "object" && "type" in item && item.type === "diff" && typeof item.path === "string") {
+      paths.add(item.path);
+      diffs[item.path] = {
+        oldText: typeof item.oldText === "string" ? item.oldText : "",
+        newText: typeof item.newText === "string" ? item.newText : "",
+      };
+    }
+  }
+  return { paths: [...paths], diffs };
+}
+
+/**
+ * True when the reply reported at least one completed `edit` tool call with a path. This is the
+ * single rule behind the session-changes aggregation and the chat's "查看本轮改动" entry.
+ */
+export function hasReportedEdits(t: Timeline | null | undefined): boolean {
+  return Object.values(t?.tools ?? {}).some(
+    (tool) => tool?.status === "completed" && tool.kind === "edit" && toolEditPaths(tool).paths.length > 0,
+  );
+}
+
 /** Returns a new timeline (never mutates), or the same object when the update is not reply content. */
 export function applyUpdate(t: Timeline, u: acp.SessionUpdate): Timeline {
   switch (u.sessionUpdate) {

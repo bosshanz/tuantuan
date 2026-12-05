@@ -19,7 +19,8 @@
   --border-strong: rgb(24 24 27 / 0.14);
   --text: #18181a;
   --text-2: #55555b;
-  --text-3: #8e8e95;
+  /* Tertiary text still carries real content (previews, names, labels): keep it at AA 4.5:1 on every surface. */
+  --text-3: #6b6b72;
   --ink: #1d1d20;
   --on-ink: #ffffff;
   --brand: #f2553c;
@@ -53,7 +54,7 @@
     --border-strong: rgb(255 255 255 / 0.13);
     --text: #f2f2f3;
     --text-2: #b4b4ba;
-    --text-3: #7c7c84;
+    --text-3: #87878f;
     --ink: #f2f2f3;
     --on-ink: #111113;
     --brand: #ff6a4d;
@@ -82,7 +83,7 @@
   --border-strong: rgb(255 255 255 / 0.13);
   --text: #f2f2f3;
   --text-2: #b4b4ba;
-  --text-3: #7c7c84;
+  --text-3: #87878f;
   --ink: #f2f2f3;
   --on-ink: #111113;
   --brand: #ff6a4d;
@@ -234,7 +235,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; gap: 1
 .msg-head { display: flex; align-items: baseline; gap: var(--s2); flex-wrap: wrap; min-width: 0; }
 .msg-head { margin-bottom: 1px; }
 .msg-head .name { font-weight: 650; font-size: var(--fs-md); color: var(--text); letter-spacing: 0.01em; }
-.msg-head .time { font-size: 11px; color: var(--text-3); }
+.msg-head .time { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .msg { grid-column: 2; min-width: 0; padding: 2px 0; animation: msg-in 0.18s var(--ease); }
 @keyframes msg-in { from { opacity: 0; transform: translateY(4px); } }
 .msg + .msg { margin-top: 4px; }
@@ -243,7 +244,9 @@ kbd { display: inline-flex; align-items: center; justify-content: center; gap: 1
 .system-line span { padding: 3px 10px; border-radius: 999px; background: var(--surface-2); line-height: 1.5; }
 .system-line::before, .system-line::after { content: ""; flex: 1; height: 1px; background: var(--border); }
 .system-line span { max-width: 75%; text-align: center; }
-.day-sep { text-align: center; font-size: 11px; color: var(--text-3); padding: var(--s2) 0; }
+/* Day boundary between message groups: hairlines either side of a quiet label. */
+.day-sep { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) 28px; color: var(--text-3); font-size: 12px; }
+.day-sep::before, .day-sep::after { content: ""; flex: 1; height: 1px; background: var(--border); }
 
 .md { overflow-wrap: anywhere; line-height: 1.65; }
 .md > :first-child { margin-top: 0; }
@@ -1690,11 +1693,15 @@ html[data-desktop="darwin"]:not([data-fullscreen]) .side-brand { display: none; 
   html[data-desktop="darwin"]:not([data-fullscreen]) .shell.side-collapsed .side-top { padding: 40px 0 8px; }
 }
 @media (prefers-reduced-motion: reduce) { .shell { transition: none; } }
+/* The collapsed rail only exists from 601px up; below that the control would do nothing. */
+@media (max-width: 600px) { .side-collapse-btn { display: none; } }
 
 /* Chat: no heavy header — a floating title pill */
 .main { background: var(--surface); }
 .chat { position: relative; }
-.chat-head { position: absolute; inset: 0 0 auto 0; z-index: 5; border-bottom: none !important; background: transparent; justify-content: center; pointer-events: none; }
+/* The strip is opaque: transcript content scrolls beneath the header instead of showing through the
+   pill and the right-hand controls. */
+.chat-head { position: absolute; inset: 0 0 auto 0; z-index: 5; border-bottom: none !important; background: var(--surface); justify-content: center; pointer-events: none; }
 /* The floating head spans exactly one --head-h row from the top, so the pill and the right-hand icons
    share the sidebar row's centerline (and, on macOS, the traffic lights' center at y = 26). */
 .chat-head > * { pointer-events: auto; }
@@ -1800,7 +1807,6 @@ html[data-desktop="darwin"]:not([data-fullscreen]) .side-brand { display: none; 
 .msg-group[data-kind="agent"] .avatar { --size: 28px; grid-row: 2 / span 99; align-self: end; position: sticky; bottom: 4px; }
 .msg-group[data-kind="agent"] .msg-head { grid-column: 2; height: auto; line-height: 1.4; margin: 0 0 4px 14px; }
 .msg-group[data-kind="agent"] .msg-head .name { font-size: 12.5px; font-weight: 500; color: var(--text-3); }
-.msg-group[data-kind="agent"] .msg-head .time { display: none; }
 .msg-group[data-kind="human"] { grid-template-columns: minmax(0, 1fr); justify-items: end; }
 .msg-group[data-kind="human"] > .avatar, .msg-group[data-kind="human"] > .msg-head { display: none; }
 .msg-group[data-kind="human"] .msg { grid-column: 1; }
@@ -2103,7 +2109,8 @@ html[data-desktop] .side-top :is(button, a, input, [role]) { -webkit-app-region:
 .messages-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .messages-wrap > .messages { flex: 1; min-height: 0; padding-bottom: 24px; }
 .msg-fade { position: absolute; left: 0; right: 8px; pointer-events: none; opacity: 0; transition: opacity 150ms var(--ease-out); z-index: 3; }
-.msg-fade-top { top: 0; height: 56px; background: linear-gradient(var(--surface) 30%, color-mix(in srgb, var(--surface) 0%, transparent)); }
+/* The header strip is opaque, so the soft edge starts right below it. */
+.msg-fade-top { top: var(--head-h); height: 24px; background: linear-gradient(var(--surface), color-mix(in srgb, var(--surface) 0%, transparent)); }
 .msg-fade-bottom { bottom: 0; height: 40px; background: linear-gradient(color-mix(in srgb, var(--surface) 0%, transparent), var(--surface)); }
 .messages-wrap[data-scrolled] .msg-fade-top, .messages-wrap[data-more-below] .msg-fade-bottom { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .msg-fade { transition: none; } }

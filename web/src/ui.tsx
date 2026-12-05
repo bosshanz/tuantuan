@@ -15,6 +15,7 @@ import { createContext, type ReactNode, useContext, useEffect, useState } from "
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { type AvatarShape, defaultAvatar } from "../../server/avatars";
+import { translate as translateIn } from "../../shared/i18n";
 import { localFileTarget } from "../../shared/localFileLink";
 import type { Agent, Room } from "./api";
 import type { AvatarState, Expression } from "./avatarState";
@@ -264,6 +265,26 @@ export function MessageMarkdown({ text, mentionNames }: { text: string; mentionN
 
 export function formatTime(ts: number, locale: Locale = getLocale()): string {
   return new Date(ts).toLocaleTimeString(intlLocale(locale), { hour: "2-digit", minute: "2-digit", hour12: false });
+}
+
+/** Local calendar day of a timestamp; two timestamps share a key exactly when they fall on the same day. */
+export const dayKey = (ts: number) => {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+};
+
+/** Calendar-day label for transcript separators: 今天 / 昨天, then a localized date. */
+export function formatDay(ts: number, locale: Locale = getLocale(), now = Date.now()): string {
+  const date = new Date(ts);
+  const today = new Date(now);
+  if (dayKey(ts) === dayKey(now)) return translateIn(locale, "今天");
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1).getTime();
+  if (dayKey(ts) === dayKey(yesterday)) return translateIn(locale, "昨天");
+  const options: Intl.DateTimeFormatOptions =
+    date.getFullYear() === today.getFullYear()
+      ? { month: "long", day: "numeric", weekday: "short" }
+      : { year: "numeric", month: "long", day: "numeric" };
+  return new Intl.DateTimeFormat(intlLocale(locale), options).format(date);
 }
 
 /** Hash routes keep the current screen on refresh/back without a router dependency. */

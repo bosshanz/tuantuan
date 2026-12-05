@@ -42,7 +42,7 @@ export function optKind(o: { id: string; category?: string | null; name?: string
 const KIND_LABEL: Record<OptKind, string> = {
   model: "模型",
   mode: "权限",
-  effort: "推理",
+  effort: "推理强度",
   thinking: "思考",
   other: "",
 };

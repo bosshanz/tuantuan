@@ -1,6 +1,7 @@
 import type { MessageCatalog } from "./types";
 
 export const chatMessages = {
+  昨天: { "zh-TW": "昨天", en: "Yesterday", ja: "昨日" },
   协作详情: { "zh-TW": "協作詳情", en: "Collaboration details", ja: "共同作業の詳細" },
   展开协作详情: { "zh-TW": "展開協作詳情", en: "Expand collaboration details", ja: "共同作業の詳細を展開" },
   收起协作详情: { "zh-TW": "收起協作詳情", en: "Collapse collaboration details", ja: "共同作業の詳細を折りたたむ" },
@@ -1268,10 +1269,10 @@ export const chatMessages = {
     en: "{reason}",
     ja: "{reason}",
   },
-  推理: {
-    "zh-TW": "推理",
+  推理强度: {
+    "zh-TW": "推理強度",
     en: "Reasoning",
-    ja: "推論",
+    ja: "推論レベル",
   },
   思考: {
     "zh-TW": "思考",

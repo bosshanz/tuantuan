@@ -12,6 +12,8 @@ export function MessageActions(props: {
   message: Message;
   /** An empty phase body must stay empty rather than falling back to the full reply. */
   copyText?: string;
+  /** Send time shown with the actions; the reader's own messages carry no header row. */
+  time?: string;
   onQuote?: () => void;
   quoteDisabled?: boolean;
   onDetails?: () => void;
@@ -54,6 +56,7 @@ export function MessageActions(props: {
 
   return (
     <div className="message-actions" data-open={open || undefined}>
+      {props.time && <span className="message-time">{props.time}</span>}
       {props.onQuote && (
         <button
           type="button"

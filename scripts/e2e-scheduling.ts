@@ -438,6 +438,10 @@ export async function schedulingSmoke(browser: Browser, base: string, roomId: st
     await assertParticipants(replyStatus, [{ id: second.agentId, name: second.agentName, status: /回复/ }]);
     await page.getByRole("button", { name: "停止", exact: true }).waitFor(); // Safe single-task composer shortcut.
     const compactStop = replyStatus.getByRole("button", { name: "停止任务", exact: true });
+    // The empty composer already offers this stop; the status row keeps its own only while a draft is being written.
+    if (await compactStop.count()) throw new Error("duplicate stop control next to the composer shortcut");
+    await input.fill("保留草稿");
+    await compactStop.waitFor();
     let compactAttempts = 0;
     await page.route(cancelEndpoint, async (route) => {
       compactAttempts++;

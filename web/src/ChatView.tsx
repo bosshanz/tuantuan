@@ -26,6 +26,7 @@ import {
   Zap,
 } from "lucide-react";
 import {
+  Fragment,
   lazy,
   type ReactNode,
   Suspense,
@@ -57,7 +58,14 @@ import "./chatScroll.css";
 import "./collaboration.css";
 import type { ElicitationValue } from "../../shared/elicitation";
 import { resolveLocalFileLink } from "../../shared/localFileLink";
-import { messageWithdrawn, type ReplayTurn, type RoomConclusion, type TaskContext } from "../../shared/timeline";
+import {
+  hasReportedEdits,
+  messageWithdrawn,
+  type ReplayTurn,
+  type RoomConclusion,
+  type TaskContext,
+  timelineProcess,
+} from "../../shared/timeline";
 import {
   type Agent,
   ApiError,
@@ -91,6 +99,8 @@ import { RoomUsage } from "./RoomUsage";
 import { insertSkill, matchingSkills, skillTokenAt } from "./skillCompletion";
 import {
   AgentAvatar,
+  dayKey,
+  formatDay,
   formatTime,
   HumanAvatar,
   LocalLinkOpen,
@@ -211,6 +221,8 @@ export function ChatView(props: {
   }, []);
   const wide = useMediaQuery("(min-width: 1181px)");
   const [panel, setPanel] = useState(false);
+  const titlePill = useRef<HTMLButtonElement>(null);
+  const panelClose = useRef<HTMLButtonElement>(null);
   const terminalOwner = room.worktree ? worktreeTerminalKey(room.id) : room.projectId;
   const [terminalOpen, setTerminalOpen] = useState(() => terminalWasOpen(terminalOwner));
   const [terminalMounted, setTerminalMounted] = useState(terminalOpen);
@@ -232,6 +244,27 @@ export function ChatView(props: {
     onTouchMove,
     pause,
   } = useChatScroll();
+  // Opening the panel moves focus into it; closing by button, scrim or Escape returns focus to the title.
+  const closePanel = useCallback(() => {
+    preserveReadingPosition();
+    setPanel(false);
+    titlePill.current?.focus({ preventScroll: true });
+  }, [preserveReadingPosition]);
+  useEffect(() => {
+    if (panel) panelClose.current?.focus({ preventScroll: true });
+  }, [panel]);
+  // On narrow screens the panel is an overlay behind a scrim, so Escape closes it from anywhere.
+  useEffect(() => {
+    if (!panel || wide) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+      if (document.querySelector("dialog[open]")) return;
+      event.preventDefault();
+      closePanel();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [panel, wide, closePanel]);
   const [returnPosition, setReturnPosition] = useState<ReturnType<typeof captureReadingPosition>>(null);
   const densityAnchor = useRef<ReturnType<typeof preserveReadingPosition>>(null);
   const restoringWorkspace = useRef(true);
@@ -823,6 +856,27 @@ export function ChatView(props: {
   const transcript = useMemo(() => messages.filter((message) => !messageWithdrawn(message.timeline)), [messages]);
   const collaborations = useMemo(() => collaborationRuns(transcript, state.tasks), [transcript, state.tasks]);
   const groups = groupMessages(transcript, collaborations);
+  // A request keeps its "查看本轮改动" entry only once a finished reply reported edits for it.
+  const requestsWithEdits = useMemo(() => {
+    const ids = new Set<string>();
+    for (const message of transcript) {
+      if (message.senderKind !== "agent" || message.status === "streaming") continue;
+      if (hasReportedEdits(message.timeline)) ids.add(message.runId);
+    }
+    return ids;
+  }, [transcript]);
+  // One separator before the first message of each calendar day; collaboration cards never start a day.
+  const dayStarts = useMemo(() => {
+    const seen = new Set<string>();
+    return groups.map((g) => {
+      const first = g.kind === "collaboration" ? undefined : g.messages[0];
+      if (!first) return null;
+      const key = dayKey(first.createdAt);
+      if (seen.has(key)) return null;
+      seen.add(key);
+      return key;
+    });
+  }, [groups]);
   const activity = roomTitleActivity(tasks, cancellations);
   const memberNames = room.agentIds
     .map((id) => agents.find((agent) => agent.id === id)?.name)
@@ -847,6 +901,15 @@ export function ChatView(props: {
       cancellations[task.id]?.pending,
   );
   const stopTask = tasks.length === 1 ? tasks[0] : undefined;
+  // While the composer is empty it already offers stop / edit for the single task; the status row
+  // keeps its own quick button only when the composer is doing something else.
+  const quickActionInComposer =
+    !!stopTask &&
+    !sending &&
+    !workspace.pendingAttachments &&
+    !draft.trim() &&
+    images.length === 0 &&
+    files.length === 0;
   const selectedMsg = messages.find((m) => m.id === selected);
   const awaitingAgentIds = useMemo(
     () => new Set([...asks, ...elicitations].map((item) => item.agentId)),
@@ -881,7 +944,7 @@ export function ChatView(props: {
       selected={selected === m.id && panel}
       onDetails={() => openDetails(m.id)}
       onOpenChanges={
-        m.senderKind === "human"
+        m.senderKind === "human" && requestsWithEdits.has(m.id)
           ? () => {
               preserveReadingPosition();
               setPanel(false);
@@ -915,6 +978,7 @@ export function ChatView(props: {
                 <ChevronLeft size={18} />
               </button>
               <button
+                ref={titlePill}
                 type="button"
                 className="title-pill"
                 data-live={activity ? "" : undefined}
@@ -1072,49 +1136,49 @@ export function ChatView(props: {
                 {replay.length > 0 && primary && (
                   <ReplayHistory turns={replay} agentName={primary.name} terminals={terminals} />
                 )}
-                {groups.map((g) =>
-                  g.kind === "collaboration" ? (
-                    <CollaborationDetails
-                      key={`collaboration:${g.run.runId}`}
-                      run={g.run}
-                      agents={agentById}
-                      compact={compact}
-                      renderMessage={renderMessage}
-                      onJumpToMessage={jumpToMessage}
-                      onToggle={pause}
-                    />
-                  ) : g.kind === "system" ? (
-                    <div
-                      key={g.messages[0]?.id}
-                      className="system-line"
-                      role="note"
-                      data-message-id={g.messages[0]?.id}
-                    >
-                      <span>{g.messages[0]?.content}</span>
-                    </div>
-                  ) : (
-                    <div key={g.messages[0]?.id} className="msg-group" data-kind={g.kind}>
-                      {g.kind === "agent" ? (
-                        <LiveAvatar
-                          agent={agentById.get(g.senderId ?? "")}
-                          name={g.senderName}
-                          last={g.messages.at(-1)}
-                          awaiting={awaitingAgentIds.has(g.senderId ?? "")}
+                {groups.map((g, index) => {
+                  const first = g.kind === "collaboration" ? undefined : g.messages[0];
+                  return (
+                    <Fragment key={g.kind === "collaboration" ? `collaboration:${g.run.runId}` : g.messages[0]?.id}>
+                      {dayStarts[index] && first && <div className="day-sep">{formatDay(first.createdAt, locale)}</div>}
+                      {g.kind === "collaboration" ? (
+                        <CollaborationDetails
+                          run={g.run}
+                          agents={agentById}
+                          compact={compact}
+                          renderMessage={renderMessage}
+                          onJumpToMessage={jumpToMessage}
+                          onToggle={pause}
                         />
+                      ) : g.kind === "system" ? (
+                        <div className="system-line" role="note" data-message-id={g.messages[0]?.id}>
+                          <span>{g.messages[0]?.content}</span>
+                        </div>
                       ) : (
-                        <HumanAvatar name={g.senderName} size={36} />
+                        <div className="msg-group" data-kind={g.kind}>
+                          {g.kind === "agent" ? (
+                            <LiveAvatar
+                              agent={agentById.get(g.senderId ?? "")}
+                              name={g.senderName}
+                              last={g.messages.at(-1)}
+                              awaiting={awaitingAgentIds.has(g.senderId ?? "")}
+                            />
+                          ) : (
+                            <HumanAvatar name={g.senderName} size={36} />
+                          )}
+                          <div className="msg-head">
+                            <span className="name">{g.senderName}</span>
+                            {g.kind === "agent" && !agentById.has(g.senderId ?? "") && (
+                              <span className="badge">{tr("已删除")}</span>
+                            )}
+                            <span className="time">{formatTime(g.messages[0]?.createdAt ?? 0, locale)}</span>
+                          </div>
+                          {g.messages.map((m) => renderMessage(m))}
+                        </div>
                       )}
-                      <div className="msg-head">
-                        <span className="name">{g.senderName}</span>
-                        {g.kind === "agent" && !agentById.has(g.senderId ?? "") && (
-                          <span className="badge">{tr("已删除")}</span>
-                        )}
-                        <span className="time">{formatTime(g.messages[0]?.createdAt ?? 0, locale)}</span>
-                      </div>
-                      {g.messages.map((m) => renderMessage(m))}
-                    </div>
-                  ),
-                )}
+                    </Fragment>
+                  );
+                })}
               </section>
               <div className="msg-fade msg-fade-top" aria-hidden />
               <div className="msg-fade msg-fade-bottom" aria-hidden />
@@ -1184,6 +1248,7 @@ export function ChatView(props: {
                   cancellations={cancellations}
                   promotes={promotes}
                   steerTarget={laneSteerTarget}
+                  hideQuickAction={quickActionInComposer}
                   onSteer={(task) => void promoteSteer(task)}
                   onEdit={(task) => void editQueued(task)}
                   onCancel={(id) => void cancel(id)}
@@ -1284,20 +1349,23 @@ export function ChatView(props: {
           {panelPresence.mounted && (
             <>
               {!wide && (
-                // biome-ignore lint/a11y/noStaticElementInteractions: scrim closes the overlay panel; the close button is the keyboard path
+                // biome-ignore lint/a11y/noStaticElementInteractions: scrim closes the overlay panel; the close button and Escape are the keyboard paths
                 // biome-ignore lint/a11y/useKeyWithClickEvents: see above
-                <div
-                  className="scrim"
-                  data-state={panelPresence.state}
-                  onClick={() => {
-                    preserveReadingPosition();
-                    setPanel(false);
-                  }}
-                />
+                <div className="scrim" data-state={panelPresence.state} onClick={closePanel} />
               )}
               {/* The slot reserves the panel's column and resizes in step with the slide, so the chat never jumps. */}
               <div className="details-slot" data-state={panelPresence.state}>
-                <aside className="details" data-state={panelPresence.state} aria-label={tr("详情面板")}>
+                <aside
+                  className="details"
+                  data-state={panelPresence.state}
+                  aria-label={tr("详情面板")}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    closePanel();
+                  }}
+                >
                   <div className="details-head">
                     {selectedMsg && (
                       <button
@@ -1313,13 +1381,11 @@ export function ChatView(props: {
                     <h3>{selectedMsg ? tr("回复详情") : tr("会话信息")}</h3>
                     <div className="details-actions">
                       <button
+                        ref={panelClose}
                         type="button"
                         className="btn ghost icon"
                         aria-label={tr("关闭详情面板")}
-                        onClick={() => {
-                          preserveReadingPosition();
-                          setPanel(false);
-                        }}
+                        onClick={closePanel}
                       >
                         <X size={16} />
                       </button>
@@ -1723,7 +1789,7 @@ function MessageItem(props: {
   onRetry?: () => void;
   hideAuthPrompt?: boolean;
 }) {
-  const { t: tr } = useI18n();
+  const { t: tr, locale } = useI18n();
   const { m } = props;
   const streaming = m.status === "streaming";
   const compact = props.compact && m.senderKind === "agent";
@@ -1736,6 +1802,7 @@ function MessageItem(props: {
     <MessageActions
       message={m}
       copyText={copyText}
+      time={m.senderKind === "human" ? formatTime(m.createdAt, locale) : undefined}
       onQuote={props.onQuote ? () => props.onQuote?.(partIndex) : undefined}
       quoteDisabled={props.quoteDisabled}
       onDetails={m.senderKind === "agent" ? props.onDetails : undefined}
@@ -1916,6 +1983,11 @@ function CompactReply(props: {
   const timelineBody = t?.parts.some((p) => p.kind === "image" || (p.kind === "text" && p.text.trim()));
   const hasBody = timelineBody || Boolean(m.content.trim());
   const hasFailedTool = m.status === "done" && Object.values(t?.tools ?? {}).some((tool) => tool.status === "failed");
+  // Everything the compact view folds away: tool calls, thoughts, the plan, hand-offs and notes.
+  const process = timelineProcess(t);
+  const hasProcess =
+    process.tools + process.thoughts + process.planTotal > 0 ||
+    Boolean(t?.handoffs?.length || t?.handoffFrom || t?.taskContext || t?.reviewOf?.length);
   return (
     <div className="compact-reply">
       {streaming && !hasBody && (
@@ -1947,7 +2019,7 @@ function CompactReply(props: {
           )}
         </div>
       )}
-      {m.status === "done" && (!hasBody || hasFailedTool) && (
+      {m.status === "done" && (!hasBody || hasFailedTool || hasProcess) && (
         <div className="compact-notice">
           {!hasBody && <span>{tr("未提供文字结果")}</span>}
           {hasFailedTool && <span>{tr("过程中有异常记录")}</span>}
@@ -2106,6 +2178,8 @@ function ReplyStatus(props: {
   cancellations: Record<string, { pending: boolean; error: string | null }>;
   promotes: Record<string, { pending: boolean; error: string | null }>;
   steerTarget: (task: RoomState["tasks"][number]) => RoomState["tasks"][number] | undefined;
+  /** The composer's own button already performs the single task's stop / edit action. */
+  hideQuickAction?: boolean;
   onSteer: (task: RoomState["tasks"][number]) => void;
   onEdit: (task: RoomState["tasks"][number]) => void;
   onCancel: (id: string) => void;
@@ -2281,7 +2355,7 @@ function ReplyStatus(props: {
             <ChevronRight size={13} className="chat-activity-chevron" aria-hidden />
           </button>
         )}
-        {single && single.status === "queued" && !single.steer && (
+        {!props.hideQuickAction && single && single.status === "queued" && !single.steer && (
           <button
             type="button"
             className="chat-activity-stop"
@@ -2297,7 +2371,7 @@ function ReplyStatus(props: {
             <Pencil size={11} aria-hidden />
           </button>
         )}
-        {single && (single.status !== "queued" || !!single.steer) && (
+        {!props.hideQuickAction && single && (single.status !== "queued" || !!single.steer) && (
           <button
             type="button"
             className="chat-activity-stop"
